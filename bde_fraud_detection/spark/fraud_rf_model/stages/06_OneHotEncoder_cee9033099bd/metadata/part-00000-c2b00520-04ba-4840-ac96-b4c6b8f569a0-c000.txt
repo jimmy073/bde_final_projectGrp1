@@ -1,0 +1,1 @@
+{"class":"org.apache.spark.ml.feature.OneHotEncoderModel","timestamp":1790067177861,"sparkVersion":"4.2.0","uid":"OneHotEncoder_cee9033099bd","paramMap":{"inputCol":"payment_method_idx","outputCol":"payment_method_ohe"},"defaultParamMap":{"dropLast":true,"handleInvalid":"error","outputCol":"OneHotEncoder_cee9033099bd__output"}}

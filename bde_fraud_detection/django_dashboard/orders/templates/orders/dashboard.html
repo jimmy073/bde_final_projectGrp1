@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jimmy Group | Real-Time E-Commerce Fraud Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --navy: #1f3864; --accent: #dd8452; --green: #55a868; --red: #c44e52;
+    --bg: #f4f6fb; --card: #ffffff; --text: #1f2937; --muted: #6b7280;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--navy); color: #fff; padding: 20px 32px; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; font-size: 13px; color: #cbd5e1; }
+  .container { padding: 24px 32px; max-width: 1400px; margin: 0 auto; }
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+  .kpi-card { background: var(--card); border-radius: 10px; padding: 18px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .kpi-card .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .kpi-card .value { font-size: 28px; font-weight: 700; color: var(--navy); margin-top: 4px; }
+  .kpi-card.alert .value { color: var(--red); }
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  .chart-card { background: var(--card); border-radius: 10px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .chart-card h3 { margin: 0 0 12px; font-size: 15px; color: var(--navy); }
+  .tables-row { display: grid; grid-template-columns: 1.1fr 1fr; gap: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #eef0f4; }
+  th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 11px; }
+  .badge { padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .badge.fraud { background: #fde2e2; color: var(--red); }
+  .badge.ok { background: #e3f3e8; color: var(--green); }
+  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 6px; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0% { opacity: 1; } 50% { opacity: .3; } 100% { opacity: 1; } }
+  footer { text-align: center; padding: 20px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Real-Time E-Commerce Order Fraud Detection &amp; Analytics</h1>
+  <p>Jimmy Group &middot; Big Data Essentials Course Project &middot; HDFS &middot; Kafka &middot; PySpark &middot; MLlib &middot; MySQL/AWS RDS &middot; Django</p>
+</header>
+
+<div class="container">
+
+  <div class="kpi-row">
+    <div class="kpi-card">
+      <div class="label">Total Orders Scored</div>
+      <div class="value">{{ total_orders }}</div>
+    </div>
+    <div class="kpi-card alert">
+      <div class="label">Flagged as Fraud</div>
+      <div class="value">{{ total_flagged }} ({{ flagged_pct }}%)</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Total Order Value</div>
+      <div class="value">${{ total_revenue }}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="label">Avg. Fraud Probability</div>
+      <div class="value">{{ avg_fraud_prob }}%</div>
+    </div>
+  </div>
+
+  <div class="charts-row">
+    <div class="chart-card">
+      <h3>Orders by Product Category (Total vs. Flagged)</h3>
+      <canvas id="categoryChart" height="220"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Flagged-Fraud Rate by Payment Method (%)</h3>
+      <canvas id="paymentChart" height="220"></canvas>
+    </div>
+  </div>
+
+  <div class="charts-row">
+    <div class="chart-card" style="grid-column: 1 / -1;">
+      <h3>Order Volume &amp; Flagged Orders by Hour of Day</h3>
+      <canvas id="hourChart" height="90"></canvas>
+    </div>
+  </div>
+
+  <div class="tables-row">
+    <div class="chart-card">
+      <h3><span class="live-dot"></span>Live Recent Orders (auto-refreshing)</h3>
+      <table id="liveTable">
+        <thead><tr><th>Order</th><th>Category</th><th>Amount</th><th>Payment</th><th>Fraud Prob.</th><th>Status</th></tr></thead>
+        <tbody id="liveTableBody"></tbody>
+      </table>
+    </div>
+    <div class="chart-card">
+      <h3>Top 10 Highest-Risk Orders (Needs Review)</h3>
+      <table>
+        <thead><tr><th>Order</th><th>Category</th><th>Amount</th><th>Payment</th><th>Fraud Prob.</th></tr></thead>
+        <tbody>
+          {% for o in top_risk_orders %}
+          <tr>
+            <td>#{{ o.order_id }}</td>
+            <td>{{ o.product_category }}</td>
+            <td>${{ o.total_amount }}</td>
+            <td>{{ o.payment_method }}</td>
+            <td><span class="badge fraud">{{ o.fraud_probability|floatformat:1 }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<footer>Jimmy Group &middot; Big Data Essentials Course Project &middot; May 2026 &middot; Data source: MySQL / AWS RDS (order_predictions table, written by PySpark Structured Streaming)</footer>
+
+<script>
+const categoryLabels = {{ category_labels|safe }};
+const categoryTotals = {{ category_totals|safe }};
+const categoryFlagged = {{ category_flagged|safe }};
+const paymentLabels = {{ payment_labels|safe }};
+const paymentRates = {{ payment_rates|safe }};
+const hourLabels = {{ hour_labels|safe }};
+const hourTotals = {{ hour_totals|safe }};
+const hourFlagged = {{ hour_flagged|safe }};
+
+new Chart(document.getElementById('categoryChart'), {
+  type: 'bar',
+  data: {
+    labels: categoryLabels,
+    datasets: [
+      { label: 'Total Orders', data: categoryTotals, backgroundColor: '#4C72B0' },
+      { label: 'Flagged Fraud', data: categoryFlagged, backgroundColor: '#C44E52' },
+    ]
+  },
+  options: { responsive: true, scales: { x: { stacked: false } } }
+});
+
+new Chart(document.getElementById('paymentChart'), {
+  type: 'bar',
+  data: {
+    labels: paymentLabels,
+    datasets: [{ label: 'Flagged Fraud Rate (%)', data: paymentRates, backgroundColor: '#DD8452' }]
+  },
+  options: { responsive: true, indexAxis: 'y' }
+});
+
+new Chart(document.getElementById('hourChart'), {
+  type: 'line',
+  data: {
+    labels: hourLabels,
+    datasets: [
+      { label: 'Total Orders', data: hourTotals, borderColor: '#4C72B0', backgroundColor: 'rgba(76,114,176,0.15)', fill: true, tension: 0.3 },
+      { label: 'Flagged Fraud', data: hourFlagged, borderColor: '#C44E52', backgroundColor: 'rgba(196,78,82,0.15)', fill: true, tension: 0.3 },
+    ]
+  },
+  options: { responsive: true }
+});
+
+// Poll the "live" recent orders API every 5 seconds, simulating a real-time
+// dashboard reading fresh rows as Spark Structured Streaming writes them.
+function refreshLiveTable() {
+  fetch("{% url 'orders:recent_orders_api' %}")
+    .then(r => r.json())
+    .then(data => {
+      const tbody = document.getElementById('liveTableBody');
+      tbody.innerHTML = '';
+      data.orders.forEach(o => {
+        const badge = o.is_predicted_fraud
+          ? `<span class="badge fraud">${o.fraud_probability}%</span>`
+          : `<span class="badge ok">${o.fraud_probability}%</span>`;
+        const statusBadge = o.is_predicted_fraud
+          ? `<span class="badge fraud">Fraud</span>`
+          : `<span class="badge ok">OK</span>`;
+        tbody.innerHTML += `<tr>
+          <td>#${o.order_id}</td>
+          <td>${o.product_category}</td>
+          <td>$${o.total_amount}</td>
+          <td>${o.payment_method}</td>
+          <td>${badge}</td>
+          <td>${statusBadge}</td>
+        </tr>`;
+      });
+    });
+}
+refreshLiveTable();
+setInterval(refreshLiveTable, 5000);
+</script>
+
+</body>
+</html>
